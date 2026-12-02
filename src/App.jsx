@@ -1,4 +1,4 @@
-// SGM Orientation v108 — SGM Guides: tree emoji replaced with app-consistent icon; prompts rewritten to forbid markdown and use plain SECTION/bullet format; render now parses sections into properly styled headers, bullets, and body text instead of dumping raw markdown text
+// SGM Orientation v109 — Map tab: new 15-Minute Board (colored category blocks, tap to check off and grey out, weekly reset with history, quick add); Word for Today and Stack removed from top of Map; Map/Board toggle. 
 import { useState, useEffect, useRef } from "react";
 
 // Inject Inter font
@@ -4292,11 +4292,141 @@ function WhereGuideOverlay({onClose}){
   );
 }
 
+// ── 15-Minute Board ─────────────────────────────────────────────
+const BOARD_CATS=[
+  {id:"faith",label:"Faith",color:"#7A1F1F"},
+  {id:"family",label:"Family & Kids",color:"#2E6B8A"},
+  {id:"sgm",label:"SGM",color:"#1A7A8A"},
+  {id:"shawn",label:"Shawn & Imprint",color:"#7A4F6A"},
+  {id:"health",label:"Health & Fitness",color:"#1A5C2A"},
+  {id:"golf",label:"Golf",color:"#B8700A"},
+  {id:"house",label:"House",color:"#9C7A3A"},
+  {id:"finances",label:"Finances",color:"#1A2E4A"},
+];
+const BOARD_SEED=["Christmas empty totes away","Run mini split electric wire","Mount heat pump outside","Clean out the refrigerator"];
+
+function boardWeekKey(){
+  const n=new Date();
+  const x=new Date(n.getFullYear(),n.getMonth(),n.getDate());
+  x.setDate(x.getDate()-((x.getDay()+6)%7)); // Monday start
+  return x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0");
+}
+function boardRoll(s){
+  const wk=boardWeekKey();
+  if(s.week===wk) return s;
+  const done=s.tasks.filter(t=>t.done);
+  const history=done.length?[{week:s.week,count:done.length,items:done.map(t=>({label:t.label,cat:t.cat}))},...(s.history||[])]:(s.history||[]);
+  return {tasks:s.tasks.filter(t=>!t.done),week:wk,history};
+}
+function boardLoad(){
+  try{
+    const raw=localStorage.getItem("sgm3-board");
+    if(raw) return boardRoll(JSON.parse(raw));
+  }catch(e){}
+  return {week:boardWeekKey(),history:[],tasks:BOARD_SEED.map((label,i)=>({id:"seed"+i,label,cat:"house",done:false}))};
+}
+
+function MapToggle({mode,setMode}){
+  return(
+    <div style={{display:"flex",gap:8,marginBottom:20}}>
+      {[["board","15-Min Board"],["map","Map"]].map(([id,label])=>(
+        <button key={id} onClick={()=>setMode(id)} style={{flex:1,padding:"10px",background:"transparent",border:"1.5px solid "+(mode===id?OX:FINK),color:mode===id?OX:TAN,fontWeight:mode===id?"bold":"normal",cursor:"pointer",fontFamily:BODY,fontSize:15,borderRadius:8}}>{label}</button>
+      ))}
+    </div>
+  );
+}
+
+function BoardTab(){
+  const [b,setB]=useState(boardLoad);
+  const [text,setText]=useState("");
+  const [cat,setCat]=useState("house");
+  const [edit,setEdit]=useState(false);
+  const [showHist,setShowHist]=useState(false);
+  useEffect(()=>{try{localStorage.setItem("sgm3-board",JSON.stringify(b));}catch(e){}},[b]);
+  useEffect(()=>{
+    const roll=()=>setB(s=>boardRoll(s));
+    document.addEventListener("visibilitychange",roll);
+    return()=>document.removeEventListener("visibilitychange",roll);
+  },[]);
+  function add(){
+    const t=text.trim();
+    if(!t) return;
+    setB(s=>({...s,tasks:[...s.tasks,{id:"b"+Date.now()+Math.random().toString(36).slice(2,6),label:t,cat,done:false}]}));
+    setText("");
+  }
+  const toggle=id=>setB(s=>({...s,tasks:s.tasks.map(t=>t.id===id?{...t,done:!t.done}:t)}));
+  const remove=id=>setB(s=>({...s,tasks:s.tasks.filter(t=>t.id!==id)}));
+  const colorOf=id=>(BOARD_CATS.find(c=>c.id===id)||BOARD_CATS[0]).color;
+  const labelOf=id=>(BOARD_CATS.find(c=>c.id===id)||BOARD_CATS[0]).label;
+  const open=b.tasks.filter(t=>!t.done);
+  const done=b.tasks.filter(t=>t.done);
+  const ordered=[...open,...done];
+  const lifetime=(b.history||[]).reduce((a,h)=>a+h.count,0)+done.length;
+  const pct=b.tasks.length?Math.round(done.length/b.tasks.length*100):0;
+  const wkLabel=w=>new Date(w+"T00:00:00").toLocaleDateString("en-US",{month:"short",day:"numeric"});
+  return(
+    <div style={{animation:"fadeIn 0.4s ease",paddingBottom:40}}>
+      <div style={{background:"white",border:"1px solid "+FINK,borderRadius:10,padding:"14px 16px",marginBottom:16}}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"baseline"}}>
+          <div style={{fontSize:20,fontWeight:"bold",color:INK,fontFamily:BODY}}>{done.length} of {b.tasks.length} <span style={{fontSize:14,fontWeight:"normal",color:TAN}}>this week</span></div>
+          <div style={{fontSize:13,color:GOLD,fontFamily:BODY}}>{lifetime} all-time</div>
+        </div>
+        <div style={{height:6,background:FINK,borderRadius:3,marginTop:10,overflow:"hidden"}}>
+          <div style={{height:"100%",width:pct+"%",background:"linear-gradient(to right,#6DDCE8,#1A2E4A)",transition:"width 0.4s"}}/>
+        </div>
+      </div>
+
+      <div style={{marginBottom:16}}>
+        <div style={{display:"flex",gap:8}}>
+          <input value={text} onChange={e=>setText(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")add();}} placeholder="Add a 15-minute task…" style={{flex:1,padding:"10px 12px",border:"1px solid "+FINK,borderRadius:8,fontFamily:BODY,fontSize:16,background:"white",color:INK,minWidth:0}}/>
+          <button onClick={add} style={{padding:"10px 16px",background:"transparent",border:"1.5px solid "+OX,color:OX,cursor:"pointer",fontFamily:BODY,fontSize:15,borderRadius:8}}>Add</button>
+        </div>
+        <div style={{display:"flex",flexWrap:"wrap",gap:6,marginTop:10}}>
+          {BOARD_CATS.map(c=>(
+            <button key={c.id} onClick={()=>setCat(c.id)} style={{padding:"5px 10px",borderRadius:14,border:"1.5px solid "+c.color,background:cat===c.id?c.color:"transparent",color:cat===c.id?"white":c.color,cursor:"pointer",fontFamily:BODY,fontSize:13}}>{c.label}</button>
+          ))}
+        </div>
+      </div>
+
+      {ordered.length===0?(
+        <div style={{textAlign:"center",color:TAN,fontStyle:"italic",padding:"30px 0",fontFamily:BODY}}>The board is empty. Add a task above.</div>
+      ):(
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
+          {ordered.map(t=>{
+            const col=colorOf(t.cat);
+            return(
+              <div key={t.id} onClick={()=>!edit&&toggle(t.id)} style={{position:"relative",minHeight:92,padding:"12px",borderRadius:10,cursor:edit?"default":"pointer",display:"flex",flexDirection:"column",justifyContent:"space-between",background:t.done?"#E3DED3":col,border:t.done?"1.5px dashed #C9C2B3":"1.5px solid "+col,color:t.done?"#9A9486":"white",boxShadow:t.done?"none":"0 2px 6px rgba(26,46,74,0.18)",transition:"all 0.25s",fontFamily:BODY}}>
+                <div style={{fontSize:12,letterSpacing:"1px",textTransform:"uppercase",opacity:t.done?0.8:0.85,paddingRight:edit?24:0}}>{labelOf(t.cat)}</div>
+                <div style={{fontSize:16,lineHeight:1.25,marginTop:6,textDecoration:t.done?"line-through":"none"}}>{t.done&&<span style={{marginRight:6,fontWeight:"bold",color:"#4A8A5A"}}>✓</span>}{t.label}</div>
+                {edit&&<button onClick={e=>{e.stopPropagation();remove(t.id);}} style={{position:"absolute",top:6,right:6,width:26,height:26,borderRadius:"50%",border:"none",background:"rgba(0,0,0,0.35)",color:"white",cursor:"pointer",fontSize:14,lineHeight:1}}>✕</button>}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <div style={{display:"flex",justifyContent:"space-between",marginTop:18}}>
+        <button onClick={()=>setEdit(e=>!e)} style={{background:"transparent",border:"none",color:edit?OX:TAN,cursor:"pointer",fontFamily:BODY,fontSize:14,padding:4}}>{edit?"Done editing":"Edit / remove"}</button>
+        {(b.history||[]).length>0&&<button onClick={()=>setShowHist(h=>!h)} style={{background:"transparent",border:"none",color:TAN,cursor:"pointer",fontFamily:BODY,fontSize:14,padding:4}}>{showHist?"Hide past weeks":"Past weeks"}</button>}
+      </div>
+
+      {showHist&&(b.history||[]).map(h=>(
+        <div key={h.week} style={{marginTop:10,padding:"10px 12px",background:"white",border:"1px solid "+FINK,borderRadius:8,fontFamily:BODY}}>
+          <div style={{fontSize:14,fontWeight:"bold",color:INK}}>Week of {wkLabel(h.week)} · {h.count} done</div>
+          {h.items.map((it,i)=>(<div key={i} style={{fontSize:14,color:"#6B6558",marginTop:4}}><span style={{display:"inline-block",width:8,height:8,borderRadius:"50%",background:colorOf(it.cat),marginRight:8}}/>{it.label}</div>))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function App(){
   const [cats,setCats]=useState(INIT_CATS);
   const [library,setLibrary]=useState(INIT_LIB);
   const [activeCat,setActiveCat]=useState(null);
   const [view,setView]=useState("planner");
+  const [mapMode,setMapModeRaw]=useState(()=>{try{return localStorage.getItem("sgm3-mapmode")||"board";}catch(e){return "board";}});
+  const setMapMode=m=>{setMapModeRaw(m);try{localStorage.setItem("sgm3-mapmode",m);}catch(e){}};
   const [history,setHistory]=useState([]);
   const [stack,setStack]=useState(()=>{
     try{
@@ -4555,10 +4685,15 @@ export default function App(){
 
       <div style={{maxWidth:700,margin:"0 auto",padding:"24px 20px 0",background:PAPER,minHeight:"calc(100vh - 180px)"}}>
 
-        {view==="dashboard"&&(
+        {view==="dashboard"&&mapMode==="board"&&(
+          <div>
+            <MapToggle mode={mapMode} setMode={setMapMode}/>
+            <BoardTab/>
+          </div>
+        )}
+        {view==="dashboard"&&mapMode==="map"&&(
           <div style={{animation:"fadeIn 0.4s ease",paddingBottom:40}}>
-            <DailyMsg cats={cats} habits={habits} prayers={prayers} streaks={streaks}/>
-            <StackSection stack={stack} setStack={setStack}/>
+            <MapToggle mode={mapMode} setMode={setMapMode}/>
             <div style={{display:"flex",justifyContent:"center",marginBottom:36}}>
               <div style={{textAlign:"center"}}>
                 <Ring size={140} pct={overall} color="#6DDCE8" color2="#1A2E4A" sw={12} main={true}>
