@@ -1,4 +1,4 @@
-// SGM Orientation v109 — Map tab: new 15-Minute Board (colored category blocks, tap to check off and grey out, weekly reset with history, quick add); Word for Today and Stack removed from top of Map; Map/Board toggle. 
+// SGM Orientation v110 — in-app passcode box (replaces window.prompt), visible Image of the Day error; v109 — Map tab: new 15-Minute Board (colored category blocks, tap to check off and grey out, weekly reset with history, quick add); Word for Today and Stack removed from top of Map; Map/Board toggle. 
 import { useState, useEffect, useRef } from "react";
 
 // Inject Inter font
@@ -31,18 +31,21 @@ const BG = "repeating-linear-gradient(transparent,transparent 27px,rgba(26,46,74
 
 // All AI calls go through the private Bible Hub server (the Anthropic key never lives in this app).
 const HUB_URL="https://bible-hub-two.vercel.app";
-function hubPass(force){
+function askPass(force){
+  return new Promise(res=>{window.dispatchEvent(new CustomEvent("sgm-need-pass",{detail:{res,force}}));});
+}
+async function hubPass(force){
   let p="";
   try{p=localStorage.getItem("sgm-hub-pass")||"";}catch(e){}
   if(!p||force){
-    p=window.prompt("Passcode")||"";
+    p=await askPass(force);
     try{if(p)localStorage.setItem("sgm-hub-pass",p);}catch(e){}
   }
   return p;
 }
 async function hubFetch(path,opts={}){
   for(let attempt=0;attempt<2;attempt++){
-    const res=await fetch(HUB_URL+path,{...opts,headers:{"Content-Type":"application/json","x-passcode":hubPass(attempt>0),...(opts.headers||{})}});
+    const res=await fetch(HUB_URL+path,{...opts,headers:{"Content-Type":"application/json","x-passcode":await hubPass(attempt>0),...(opts.headers||{})}}).catch(()=>{throw new Error("Could not reach your Bible Hub server");});
     if(res.status===401&&attempt===0){try{localStorage.removeItem("sgm-hub-pass");}catch(e){}continue;}
     const data=await res.json().catch(()=>({}));
     if(!res.ok)throw new Error(data.error||"API error");
@@ -1451,6 +1454,7 @@ Return ONLY valid JSON, no markdown, no extra text.`;
               ):(
                 <div style={{display:"flex",alignItems:"center",justifyContent:"center",minHeight:180,flexDirection:"column",gap:12}}>
                   {articleLoading?<><div style={{width:20,height:20,border:"2px solid rgba(109,220,232,0.5)",borderTopColor:CYAN,borderRadius:"50%",animation:"spin 0.8s linear infinite"}}/><span style={{color:"rgba(255,255,255,0.5)",fontFamily:BODY,fontSize:14}}>Loading…</span></>:<button onClick={generateArticle} style={{padding:"10px 20px",background:"transparent",border:"1px solid rgba(109,220,232,0.5)",color:CYAN,cursor:"pointer",fontFamily:BODY,fontSize:15,borderRadius:8}}>✦ Load Image of the Day</button>}
+                  {!articleLoading&&articleContent&&articleContent.error&&<div style={{color:"#F0A0A0",fontFamily:BODY,fontSize:13,textAlign:"center",padding:"0 16px"}}>{articleContent.msg}</div>}
                 </div>
               )}
             </div>
@@ -4458,6 +4462,31 @@ function BoardTab(){
   );
 }
 
+function PassGate(){
+  const [req,setReq]=useState(null);
+  const [val,setVal]=useState("");
+  useEffect(()=>{
+    const h=e=>{setVal("");setReq(e.detail);};
+    window.addEventListener("sgm-need-pass",h);
+    return()=>window.removeEventListener("sgm-need-pass",h);
+  },[]);
+  if(!req) return null;
+  const done=v=>{const r=req.res;setReq(null);r(v);};
+  return(
+    <div style={{position:"fixed",inset:0,background:"rgba(26,46,74,0.6)",zIndex:9999,display:"flex",alignItems:"center",justifyContent:"center",padding:20}}>
+      <div style={{background:PAPER,borderRadius:12,padding:20,width:"100%",maxWidth:340,fontFamily:BODY}}>
+        <div style={{fontSize:13,fontWeight:600,color:OX,letterSpacing:"2px",textTransform:"uppercase",marginBottom:6}}>✦ Passcode</div>
+        <div style={{fontSize:14,color:INK,marginBottom:12}}>{req.force?"That passcode didn't work. Try again.":"Enter your Bible Hub passcode to use the AI features."}</div>
+        <input autoFocus type="password" value={val} onChange={e=>setVal(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")done(val);}} style={{width:"100%",boxSizing:"border-box",padding:"10px 12px",border:"1px solid "+FINK,borderRadius:8,fontSize:16,fontFamily:BODY,background:"white"}}/>
+        <div style={{display:"flex",gap:8,marginTop:12}}>
+          <button onClick={()=>done("")} style={{flex:1,padding:"10px",background:"transparent",border:"1px solid "+FINK,color:TAN,borderRadius:8,fontFamily:BODY,fontSize:15,cursor:"pointer"}}>Cancel</button>
+          <button onClick={()=>done(val)} style={{flex:1,padding:"10px",background:"transparent",border:"1.5px solid "+OX,color:OX,borderRadius:8,fontFamily:BODY,fontSize:15,cursor:"pointer"}}>Unlock</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function App(){
   const [cats,setCats]=useState(INIT_CATS);
   const [library,setLibrary]=useState(INIT_LIB);
@@ -4683,6 +4712,7 @@ export default function App(){
 
   return(
     <div style={{minHeight:"100vh",background:INK,fontFamily:BODY,color:INK,paddingBottom:80}}>
+      <PassGate/>
       <style>{"@keyframes pulse{0%,100%{opacity:0.4;transform:scale(0.97)}50%{opacity:0.8;transform:scale(1.03)}} @keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}} @keyframes fadeSave{0%{opacity:1}80%{opacity:1}100%{opacity:0}} @keyframes spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}} *{box-sizing:border-box;} button{transition:opacity 0.15s;} button:hover{opacity:0.82;}"}</style>
 
       <div style={{background:INK,position:"sticky",top:0,zIndex:100,width:"100%",left:0,right:0,overflow:"hidden"}}>
