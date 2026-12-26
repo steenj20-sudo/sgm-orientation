@@ -2606,6 +2606,8 @@ function ArchiveTab({cats,library,prayers,habits,streaks,history,shelf,letstalk,
       )}
       {showFull&&<div style={{marginBottom:20}}/>}
 
+      <a href="/backup.html" style={{display:"block",textAlign:"center",marginBottom:20,padding:"12px",border:"1px solid "+INK,borderRadius:8,color:INK,fontSize:15,fontFamily:BODY,textDecoration:"none"}}>Back up and restore this app</a>
+
       <SL>Preview</SL>
       <div style={{background:"rgba(255,255,255,0.4)",border:"1px solid "+FINK,borderRadius:8,padding:"14px 16px",maxHeight:320,overflowY:"auto"}}>
         <pre style={{fontSize:13,color:INK,lineHeight:1.7,margin:0,whiteSpace:"pre-wrap",fontFamily:BODY}}>{gen(showFull)}</pre>
